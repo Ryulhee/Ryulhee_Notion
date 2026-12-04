@@ -212,14 +212,30 @@ html.le560 .two2{grid-template-columns:1fr}
 .ibtn{width:32px;height:30px;border-radius:999px;border:1px solid var(--line);background:var(--card);cursor:pointer;display:grid;place-items:center;padding:0;color:var(--muted)}
 .ibtn:hover{color:var(--fg);border-color:var(--muted)}
 /* 넓은 화면: 카드 크기는 고정, 내용이 많아지면 목록 부분만 카드 안에서 스크롤 */
-/* 칸별 확대: 1x 기본 / 2x 한 줄 전체 + 1.5배 / 3x 한 줄 전체 + 2배 */
+/* 칸별 크기: 0.5x = 아래 띠로 접기 / 1.0x 기본 / 1.5x = 한 칸을 크게 + 나머지 접기 (전체는 계속 한 덩어리 사각형) */
 .grid>*{position:relative}
-.zc{position:absolute;top:-1px;right:14px;z-index:3;padding:1px;font-size:10px;opacity:.35;transition:opacity .15s}
+.grid>.card,.grid>.stack>.card:first-child{padding-top:26px}
+.zc{position:absolute;top:5px;right:10px;z-index:3;display:flex;gap:2px;opacity:.45;transition:opacity .15s}
 .grid>*:hover>.zc,.zc:focus-within{opacity:1}
-.zc button{padding:0 7px;line-height:15px}
-.grid>[data-z="2"]{grid-column:1/-1;zoom:1.5}
-.grid>[data-z="3"]{grid-column:1/-1;zoom:2}
-/* (미디어쿼리 대신 html.ge1101 같은 클래스를 써요) */
+.zc button{flex:none;width:22px;height:16px;padding:0;border:0;background:none;color:var(--muted);cursor:pointer;border-radius:6px;display:grid;place-items:center}
+.zc button:hover{background:var(--soft);color:var(--fg)}
+.zc svg{width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.grid[data-f]>*{height:auto!important}
+.grid[data-f]>.fold{background:var(--card);border:1px solid var(--line);border-radius:14px;grid-column:span 6;grid-row:auto;cursor:pointer;display:flex!important;flex-direction:column;align-items:center;justify-content:center;gap:2px;overflow:hidden;padding:6px;min-height:52px;text-align:center}
+.grid[data-f]>.fold>*{display:none!important}
+.grid[data-f]>.fold::before{content:attr(data-t);font-size:12.5px;font-weight:700}
+.grid[data-f]>.fold::after{content:'눌러서 펼치기';font-size:10.5px;color:var(--muted)}
+.grid[data-f]>.fold:hover{border-color:var(--muted)}
+.grid[data-lvl="l"]>.foc{grid-column:1/-1;grid-row:1;min-height:560px}
+.grid[data-lvl="s"]>.fold{order:99;grid-column:1/-1}
+html.ge1101 .grid[data-f]{height:908px}
+html.ge1101 .grid[data-lvl="l"]>.foc{min-height:0}
+html.ge1101 .grid[data-lvl="l"]{grid-template-rows:repeat(6,minmax(0,1fr))}
+html.ge1101 .grid[data-lvl="l"]>.foc{grid-column:1/9;grid-row:1/7}
+html.ge1101 .grid[data-lvl="l"]>.fold{grid-column:9/13}
+html.ge1101 .grid[data-lvl="s"]{grid-template-rows:minmax(0,1fr) minmax(0,1fr) 64px}
+html.ge1101 .grid[data-lvl="s"]>:not(.fold){grid-column:span 4}
+html.ge1101 .grid[data-lvl="s"]>.fold{grid-row:3}/* (미디어쿼리 대신 html.ge1101 같은 클래스를 써요) */
 html.ge1101 .grid>:nth-child(1),html.ge1101 .grid>:nth-child(3){height:520px}
 html.ge1101 .grid>:nth-child(n+4){height:380px}
 html.ge1101 .grid>:nth-child(1),html.ge1101 .grid>:nth-child(n+3){display:flex;flex-direction:column;overflow:hidden}
@@ -1651,25 +1667,36 @@ function applyZoom(){
   var h=document.documentElement,w=window.innerWidth;
   h.classList.toggle('ge1101',w>=1101);h.classList.toggle('le1100',w<=1100);h.classList.toggle('le900',w<=900);h.classList.toggle('le700',w<=700);h.classList.toggle('le560',w<=560);
 }
-var CZ={};
-try{CZ=JSON.parse(localStorage.getItem('moneyplan.cz')||'{}')||{}}catch(e){CZ={}}
+var FOC=null,TITLES=['자금 흐름','통계 · 곧 빠져나갈 돈','지출 항목 · 색깔','고정으로 나가는 항목','대출 · 카드','지출 기록','내 돈 · 저금통장'];
+try{FOC=JSON.parse(localStorage.getItem('moneyplan.focus')||'null')}catch(e){FOC=null}
 function czApply(){
-  [].forEach.call($('dash').querySelector('.grid').children,function(el,i){
-    var z=+CZ[i]||1;el.dataset.z=z>1?z:'';
-    [].forEach.call(el.querySelectorAll(':scope>.zc button'),function(b){b.setAttribute('aria-pressed',String(+b.dataset.z===z))});
-  });
+  var g=$('dash').querySelector('.grid'),on=FOC&&(FOC.z===0.5||FOC.z===1.5)&&g.children[FOC.i],big=on&&FOC.z===1.5;
+  if(on){g.dataset.f=FOC.i;g.dataset.lvl=big?'l':'s'}else{delete g.dataset.f;delete g.dataset.lvl}
+  [].forEach.call(g.children,function(el,i){
+    var f=on&&i===+FOC.i;
+    el.classList.toggle('foc',!!(f&&big));el.classList.toggle('fold',!!on&&(big?!f:f));
+    if(on&&(big?!f:f))el.dataset.t=TITLES[i]||'';
+    el.style.zoom=f&&big?1.25:'';
+    [].forEach.call(el.querySelectorAll(':scope>.zc button'),function(b){b.hidden=(+b.dataset.z===1)!==!!(f&&big)});  });
 }
+function czSave(){try{localStorage.setItem('moneyplan.focus',JSON.stringify(FOC))}catch(x){}}
 (function czInit(){
   [].forEach.call($('dash').querySelector('.grid').children,function(el,i){
-    var s=document.createElement('span');s.className='seg zc';s.dataset.i=i;s.setAttribute('role','group');s.setAttribute('aria-label','이 칸 크기');
-    s.innerHTML='<button data-z="1" title="기본 크기">1x</button><button data-z="2" title="2배로 크게">2x</button><button data-z="3" title="3배로 크게">3x</button>';
+    var s=document.createElement('span');s.className='zc';s.dataset.i=i;s.setAttribute('role','group');s.setAttribute('aria-label','이 칸 크기');
+    s.innerHTML='<button data-z="0.5" title="작게 접기" aria-label="작게 접기"><svg viewBox="0 0 24 24"><path d="M6 12h12"/></svg></button>'+
+      '<button data-z="1.5" title="크게 보기" aria-label="크게 보기"><svg viewBox="0 0 24 24"><path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/></svg></button>'+
+      '<button data-z="1" title="원래 크기" aria-label="원래 크기" hidden><svg viewBox="0 0 24 24"><path d="M20 10h-6V4M4 14h6v6M14 10l7-7M3 21l7-7"/></svg></button>';
     el.appendChild(s);
   });
   $('dash').querySelector('.grid').addEventListener('click',function(e){
-    var b=e.target.closest('.zc button');if(!b)return;
-    var i=b.parentNode.dataset.i;if(+b.dataset.z>1)CZ[i]=+b.dataset.z;else delete CZ[i];
-    try{localStorage.setItem('moneyplan.cz',JSON.stringify(CZ))}catch(x){}
-    czApply();
+    var b=e.target.closest('.zc button');
+    if(!b){ /* 접힌 칸을 누르면 그 칸이 펼쳐져요 */
+      var fd=e.target.closest('.fold');if(!fd||!FOC)return;
+      FOC=FOC.z===0.5?null:{i:[].indexOf.call(fd.parentNode.children,fd),z:FOC.z};czSave();czApply();return;
+    }
+    var i=+b.parentNode.dataset.i,z=+b.dataset.z;
+    if(z!==1)FOC={i:i,z:z};else FOC=null;
+    czSave();czApply();
   });
   czApply();
 })();
